@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sri Mobile — Admin cPanel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <!-- Quick Form Barcode Scanner Modal -->
+  <div id="form-scan-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="w-full max-w-md bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-3xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-bold text-base">Scan Product Barcode</h3>
+        <button type="button" onclick="closeFormScanner()" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-zinc-200 dark:border-line">Close</button>
+      </div>
+      <div id="modal-qr-reader" class="w-full rounded-2xl overflow-hidden bg-zinc-950 min-h-[220px]"></div>
+      <p class="text-xs text-zinc-500 dark:text-zinc-400">Point camera at EAN/UPC/QR code. Requires HTTPS on mobile browsers.</p>
+    </div>
+  </div>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#09090B',
+            surface: '#111114',
+            line: '#222228',
+            accent: '#06B6D4',
+          },
+        },
+      },
+    };
+  </script>
+  <script>
+    (function () {
+      try {
+        const savedTheme = localStorage.getItem('sri_mobile_theme') || 'light';
+        document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      padding-bottom: env(safe-area-inset-bottom);
+      overflow-x: hidden;
+    }
+    .font-display { font-family: 'Space Grotesk', sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-zinc-50 text-zinc-900 dark:bg-obsidian dark:text-zinc-100 antialiased min-h-screen transition-colors duration-200">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- PIN Login Gate -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center px-4 py-10">
+    <div class="w-full max-w-sm bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-3xl p-8 shadow-xl">
+      <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-display font-bold text-lg">
+            SM
+          </div>
+          <div>
+            <h1 class="font-display font-bold text-lg leading-tight">Sri Mobile</h1>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400">Owner Admin cPanel</p>
+          </div>
+        </div>
+        <button onclick="toggleTheme()" class="p-2.5 rounded-xl border border-zinc-200 dark:border-line hover:bg-zinc-100 dark:hover:bg-zinc-800 transition" title="Toggle Light/Dark Mode" aria-label="Toggle Theme">
+          <svg class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          <svg class="w-4 h-4 block dark:hidden text-zinc-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+        </button>
+      </div>
+
+      <p class="text-sm text-zinc-600 dark:text-zinc-400 mb-5">Enter your 4-digit admin PIN to manage inventory, repair prices, and Agalawatta shop settings.</p>
+
+      <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label for="pin-input" class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Admin PIN (Demo: 1234)</label>
+          <input id="pin-input" type="password" inputmode="numeric" maxlength="8" placeholder="••••" required
+            class="w-full px-4 py-3 text-center tracking-[0.5em] text-lg font-bold rounded-2xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+        </div>
+        <p id="login-error" class="text-xs text-rose-500 hidden">Incorrect PIN. Try 1234.</p>
+        <button type="submit" class="w-full py-3 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm hover:opacity-90 transition active:scale-[0.99]">
+          Unlock cPanel
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-zinc-200 dark:border-line text-center">
+        <a href="index.html" class="text-xs font-medium text-zinc-500 hover:text-cyan-500 transition">← Back to Customer Storefront</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Admin App -->
+  <div id="admin-app" class="hidden min-h-screen flex flex-col md:flex-row">
+
+    <!-- Desktop Sidebar -->
+    <aside class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white dark:bg-surface border-r border-zinc-200 dark:border-line">
+      <div class="p-5 border-b border-zinc-200 dark:border-line flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-display font-bold">
+          SM
+        </div>
+        <div>
+          <div class="font-display font-bold text-base leading-tight">Sri Mobile</div>
+          <div class="text-[11px] text-zinc-500 dark:text-zinc-400">Agalawatta • cPanel</div>
+        </div>
+      </div>
+
+      <nav class="flex-1 p-3 space-y-1">
+        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          Dashboard
+        </button>
+        <button onclick="switchTab('products')" data-tab="products" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+          Inventory &amp; Parts
+        </button>
+        <button onclick="switchTab('repairs')" data-tab="repairs" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          Repair Services
+        </button>
+        <button onclick="switchTab('scanner')" data-tab="scanner" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+          Barcode Scanner
+        </button>
+        <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          Shop Settings
+        </button>
+      </nav>
+
+      <div class="p-3 border-t border-zinc-200 dark:border-line space-y-2">
+        <a href="index.html" target="_blank" class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-line text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">
+          View Storefront ↗
+        </a>
+        <button onclick="handleLogout()" class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition">
+          Lock &amp; Logout
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 md:pl-64 flex flex-col min-h-screen pb-20 md:pb-8">
+
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 bg-white/85 dark:bg-surface/85 backdrop-blur-md border-b border-zinc-200 dark:border-line px-4 md:px-8 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="md:hidden w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-display font-bold text-sm">
+            SM
+          </div>
+          <div>
+            <h2 id="page-title" class="font-display font-bold text-lg leading-tight">Dashboard</h2>
+            <p class="text-[11px] text-zinc-500 dark:text-zinc-400 hidden sm:block">Syncs live with index.html via localStorage</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="toggleTheme()" class="p-2.5 rounded-xl border border-zinc-200 dark:border-line hover:bg-zinc-100 dark:hover:bg-zinc-800 transition" title="Toggle Theme">
+            <svg class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            <svg class="w-4 h-4 block dark:hidden text-zinc-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+          </button>
+          <a href="index.html" class="md:hidden px-3 py-2 rounded-xl border border-zinc-200 dark:border-line text-xs font-semibold">Site ↗</a>
+          <button onclick="handleLogout()" class="md:hidden px-3 py-2 rounded-xl text-xs font-semibold text-rose-500">Logout</button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto space-y-6">
+
+        <!-- TAB 1: DASHBOARD -->
+        <section id="tab-dashboard" class="space-y-6">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5">
+              <div class="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Total Products</div>
+              <div id="stat-products" class="font-display font-bold text-3xl mt-1">0</div>
+            </div>
+            <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5">
+              <div class="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Displays &amp; Parts</div>
+              <div id="stat-displays" class="font-display font-bold text-3xl mt-1 text-cyan-600 dark:text-cyan-400">0</div>
+            </div>
+            <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5">
+              <div class="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Repair Services</div>
+              <div id="stat-repairs" class="font-display font-bold text-3xl mt-1 text-emerald-600 dark:text-emerald-400">0</div>
+            </div>
+            <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5">
+              <div class="text-xs text-zinc-500 dark:text-zinc-400 font-medium">In Stock Items</div>
+              <div id="stat-instock" class="font-display font-bold text-3xl mt-1">0</div>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h3 class="font-display font-bold text-base">Active Shop Contact &amp; Location</h3>
+              <p id="dash-address" class="text-sm text-zinc-600 dark:text-zinc-400 mt-1"></p>
+              <p id="dash-contact" class="text-xs text-zinc-500 dark:text-zinc-400 mt-1"></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <a id="dash-wa-link" href="#" target="_blank" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">Test WhatsApp ↗</a>
+              <a id="dash-map-link" href="#" target="_blank" class="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-line text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">Open Maps ↗</a>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <button onclick="switchTab('products')" class="text-left bg-white dark:bg-surface border border-zinc-200 dark:border-line hover:border-cyan-500 rounded-2xl p-5 transition">
+              <div class="font-display font-bold text-base">+ Add New Product / Display</div>
+              <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Upload local photos, set LKR price, specs &amp; category.</p>
+            </button>
+            <button onclick="switchTab('repairs')" class="text-left bg-white dark:bg-surface border border-zinc-200 dark:border-line hover:border-emerald-500 rounded-2xl p-5 transition">
+              <div class="font-display font-bold text-base">+ Update Repair Prices</div>
+              <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Manage screen, battery, and motherboard repair rates.</p>
+            </button>
+          </div>
+        </section>
+
+        <!-- TAB 2: INVENTORY & PARTS -->
+        <section id="tab-products" class="hidden space-y-6">
+          <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 id="product-form-title" class="font-display font-bold text-base">Add Product / Part</h3>
+              <button onclick="resetProductForm()" id="product-cancel-btn" class="hidden text-xs font-semibold text-zinc-500 hover:text-rose-500">Cancel Edit</button>
+            </div>
+            <form id="product-form" onsubmit="saveProduct(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <input type="hidden" id="prod-id" />
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Item Name *</label>
+                <input id="prod-name" type="text" required placeholder="e.g. iPhone 13 OLED Display"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Barcode / EAN / SKU</label>
+                <div class="flex gap-2">
+                  <input id="prod-barcode" type="text" placeholder="e.g. 4793000615058"
+                    class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                  <button type="button" onclick="openFormScanner()" class="px-3.5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold shrink-0 transition">
+                    Scan
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Category *</label>
+                <select id="prod-category" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                  <option value="Mobile Phones">Mobile Phones</option>
+                  <option value="Display & Parts">Display &amp; Parts</option>
+                  <option value="Earbuds">Earbuds</option>
+                  <option value="Headphones">Headphones</option>
+                  <option value="Tempered Glass">Tempered Glass</option>
+                  <option value="Accessories">Accessories</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Price (LKR) *</label>
+                <input id="prod-price" type="number" min="0" required placeholder="24500"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Stock Status</label>
+                <select id="prod-stock" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                  <option value="In Stock">In Stock</option>
+                  <option value="Low Stock">Low Stock</option>
+                  <option value="Out of Stock">Out of Stock</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Stock Qty</label>
+                <input id="prod-qty" type="number" min="0" value="1"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Specs / Short Description *</label>
+                <input id="prod-specs" type="text" required placeholder="Original pull • TrueTone support • 6 months warranty"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Photo URL (optional)</label>
+                <input id="prod-image-url" type="url" placeholder="https://..." oninput="previewImageUrl(this.value)"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Or Upload Photo from Phone/PC</label>
+                <input id="prod-image-file" type="file" accept="image/*" onchange="handleFileUpload(event)"
+                  class="w-full text-xs text-zinc-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-zinc-900 dark:file:bg-white file:text-white dark:file:text-zinc-900 cursor-pointer" />
+              </div>
+              <div class="sm:col-span-2 flex items-center gap-4">
+                <img id="prod-preview" src="" alt="Preview" class="hidden w-16 h-16 rounded-xl object-cover border border-zinc-200 dark:border-line" />
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-sm font-semibold hover:opacity-90 transition">
+                  Save Product
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 class="font-display font-bold text-base">Current Inventory</h3>
+            <input id="prod-search" type="text" placeholder="Search items..." oninput="renderProducts()"
+              class="px-3.5 py-2 rounded-xl bg-white dark:bg-surface border border-zinc-200 dark:border-line text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+          </div>
+          <div id="products-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- TAB 3: REPAIR SERVICES -->
+        <section id="tab-repairs" class="hidden space-y-6">
+          <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 id="repair-form-title" class="font-display font-bold text-base">Add Repair Service</h3>
+              <button onclick="resetRepairForm()" id="repair-cancel-btn" class="hidden text-xs font-semibold text-zinc-500 hover:text-rose-500">Cancel Edit</button>
+            </div>
+            <form id="repair-form" onsubmit="saveRepair(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <input type="hidden" id="rep-id" />
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Service Name *</label>
+                <input id="rep-name" type="text" required placeholder="e.g. Display Replacement"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Starting Price (LKR) *</label>
+                <input id="rep-price" type="text" required placeholder="From Rs. 4,500"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Estimated Time</label>
+                <input id="rep-time" type="text" placeholder="1–2 Hours"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Warranty</label>
+                <input id="rep-warranty" type="text" placeholder="3 Months Warranty"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Description</label>
+                <input id="rep-desc" type="text" placeholder="Original & high-copy OLED/LCD screens with TrueTone transfer."
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div class="sm:col-span-2">
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-sm font-semibold hover:opacity-90 transition">
+                  Save Repair Service
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <h3 class="font-display font-bold text-base">Repair Services List</h3>
+          <div id="repairs-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- TAB 4: SHOP SETTINGS -->
+        <section id="tab-settings" class="hidden space-y-6">
+          <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5 md:p-6">
+            <h3 class="font-display font-bold text-base mb-4">Agalawatta Shop &amp; WhatsApp Settings</h3>
+            <form id="settings-form" onsubmit="saveSettings(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Shop Name</label>
+                <input id="set-shopName" type="text" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Plus Code</label>
+                <input id="set-plusCode" type="text"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">WhatsApp Number (94... format)</label>
+                <input id="set-whatsapp" type="text" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Display Phone Number</label>
+                <input id="set-phone" type="text" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Shop Address</label>
+                <input id="set-address" type="text" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Google Maps URL</label>
+                <input id="set-mapsUrl" type="url" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Opening Hours</label>
+                <input id="set-hours" type="text"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div class="sm:col-span-2 flex flex-wrap gap-3 pt-2">
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-sm font-semibold hover:opacity-90 transition">
+                  Save Settings
+                </button>
+                <a id="test-wa-btn" href="#" target="_blank" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
+                  Test WhatsApp Link ↗
+                </a>
+              </div>
+            </form>
+          </div>
+
+          <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5 md:p-6 space-y-4">
+            <h3 class="font-display font-bold text-base">Backup &amp; Restore</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400">Export your inventory, repairs, and Agalawatta settings as JSON or restore from a previous backup.</p>
+            <div class="flex flex-wrap gap-3">
+              <button onclick="exportData()" class="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-line text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">
+                Export JSON Backup
+              </button>
+              <label class="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-line text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer">
+                Import JSON Backup
+                <input type="file" accept="application/json" onchange="importData(event)" class="hidden" />
+              </label>
+              <button onclick="resetAllDefaults()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition">
+                Reset to Agalawatta Defaults
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: BARCODE SCANNER -->
+        <section id="tab-scanner" class="hidden space-y-6">
+          <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5 md:p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-display font-bold text-base">Live Barcode / QR Lookup &amp; Stock Sync</h3>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Scan with phone camera (HTTPS) or USB barcode scanner to find items, adjust qty, or add new stock.</p>
+                <p id="file-protocol-notice" class="hidden text-xs text-amber-600 dark:text-amber-400 mt-1">Opened via <code>file://</code> — browser blocks camera here. Type/USB-scan barcodes below, or upload to HTTPS (GitHub Pages / cPanel SSL).</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="startTabScanner()" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition">Start Camera</button>
+                <button type="button" onclick="toggleTorch()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold transition">Flashlight</button>
+                <button type="button" onclick="stopTabScanner()" class="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-line text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">Stop</button>
+              </div>
+            </div>
+
+            <div id="tab-qr-reader" class="w-full max-w-md mx-auto rounded-2xl overflow-hidden bg-zinc-950 min-h-[40px]"></div>
+
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="scanner-manual-code" type="text" placeholder="Scan or type barcode (e.g. 4793000615058) &amp; press Enter"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();handleScannedCode(this.value);}"
+                class="flex-1 px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-obsidian border border-zinc-200 dark:border-line text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              <button type="button" onclick="handleScannedCode(document.getElementById('scanner-manual-code').value)"
+                class="px-5 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 transition">
+                Lookup
+              </button>
+            </div>
+
+            <div id="scanner-result-card" class="rounded-2xl border border-zinc-200 dark:border-line bg-zinc-50 dark:bg-obsidian p-4 text-sm text-zinc-600 dark:text-zinc-300">
+              Ready to scan. Try <strong>4793000615058</strong> or any product barcode.
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Tab Bar -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-surface/95 backdrop-blur-md border-t border-zinc-200 dark:border-line flex justify-around py-2 px-1" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom));">
+      <button onclick="switchTab('dashboard')" data-tab="dashboard" class="mob-nav-btn flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1 rounded-xl">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        Home
+      </button>
+      <button onclick="switchTab('products')" data-tab="products" class="mob-nav-btn flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1 rounded-xl">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+        Items
+      </button>
+      <button onclick="switchTab('repairs')" data-tab="repairs" class="mob-nav-btn flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1 rounded-xl">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Repairs
+      </button>
+      <button onclick="switchTab('scanner')" data-tab="scanner" class="mob-nav-btn flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1 rounded-xl">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+        Scan
+      </button>
+      <button onclick="switchTab('settings')" data-tab="settings" class="mob-nav-btn flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1 rounded-xl">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Settings
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    const ADMIN_PIN = '1234';
+    const KEYS = {
+      products: 'sri_mobile_products_v1',
+      repairs: 'sri_mobile_repairs_v1',
+      settings: 'sri_mobile_settings_v1',
+      theme: 'sri_mobile_theme',
+    };
+
+    const DEFAULT_SETTINGS = {
+      shopName: 'Sri Mobile',
+      address: 'Tiruwanaketiya-Agalawatte Rd, Agalawatta 12200',
+      plusCode: 'G5R5+J5 Agalawatta',
+      whatsapp: '94765396906',
+      phone: '0765396906',
+      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=G5R5%2BJ5+Agalawatta',
+      hours: 'Mon – Sun: 9:00 AM – 8:00 PM',
+    };
+
+    const DEFAULT_PRODUCTS = [
+      {
+        id: 'p1',
+        name: 'iPhone 13 OLED Display',
+        category: 'Display & Parts',
+        price: 26500,
+        stock: 'In Stock',
+        specs: 'Original pull • TrueTone support • 3 Months Warranty',
+        image: 'https://images.unsplash.com/photo-1591337676887-a217a6970a8a?auto=format&fit=crop&w=600&q=80',
+      },
+      {
+        id: 'p2',
+        name: 'Samsung A54 Super AMOLED',
+        category: 'Display & Parts',
+        price: 19500,
+        stock: 'In Stock',
+        specs: 'With frame • Vivid colors • Fast fitting available',
+        image: 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=600&q=80',
+      },
+      {
+        id: 'p3',
+        name: 'Wireless Earbuds Pro',
+        category: 'Earbuds',
+        price: 5500,
+        stock: 'In Stock',
+        specs: 'ANC noise reduction • 24h battery • Type-C charging',
+        image: 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=600&q=80',
+      },
+      {
+        id: 'p4',
+        name: '9D Full-Glue Tempered Glass',
+        category: 'Tempered Glass',
+        price: 650,
+        stock: 'In Stock',
+        specs: 'All iPhone, Samsung & Redmi models • Free fitting',
+        image: 'https://images.unsplash.com/photo-1601784551446-20c9e07cdbdb?auto=format&fit=crop&w=600&q=80',
+      },
+    ];
+
+    const DEFAULT_REPAIRS = [
+      {
+        id: 'r1',
+        name: 'Display & Touch Replacement',
+        price: 'From Rs. 4,500',
+        time: '1–2 Hours',
+        warranty: '3 Months Warranty',
+        desc: 'Original & high-copy OLED/LCD screens for iPhone, Samsung, Xiaomi, Vivo & Oppo.',
+      },
+      {
+        id: 'r2',
+        name: 'Battery Replacement',
+        price: 'From Rs. 3,200',
+        time: '30–45 Mins',
+        warranty: '6 Months Warranty',
+        desc: 'High-capacity zero-cycle batteries with proper adhesive seal.',
+      },
+      {
+        id: 'r3',
+        name: 'Charging Port & IC Repair',
+        price: 'From Rs. 2,000',
+        time: '1–3 Hours',
+        warranty: '1 Month Warranty',
+        desc: 'Fix loose USB-C/Lightning ports, slow charging, and motherboard shorts.',
+      },
+    ];
+
+    let uploadedImageData = '';
+
+    function readStore(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function writeStore(key, value) {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+
+    function ensureDefaults() {
+      if (!localStorage.getItem(KEYS.products)) writeStore(KEYS.products, DEFAULT_PRODUCTS);
+      if (!localStorage.getItem(KEYS.repairs)) writeStore(KEYS.repairs, DEFAULT_REPAIRS);
+      if (!localStorage.getItem(KEYS.settings)) writeStore(KEYS.settings, DEFAULT_SETTINGS);
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      container.innerHTML = '';
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900';
+      el.className = `${colors} px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg pointer-events-auto transition-all`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2500);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(KEYS.theme, isDark ? 'dark' : 'light');
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const val = document.getElementById('pin-input').value.trim();
+      if (val === ADMIN_PIN) {
+        sessionStorage.setItem('sri_mobile_admin_auth', '1');
+        document.getElementById('login-error').classList.add('hidden');
+        bootApp();
+      } else {
+        document.getElementById('login-error').classList.remove('hidden');
+      }
+    }
+
+    function handleLogout() {
+      sessionStorage.removeItem('sri_mobile_admin_auth');
+      document.getElementById('admin-app').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      document.getElementById('pin-input').value = '';
+    }
+
+    function bootApp() {
+      ensureDefaults();
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('admin-app').classList.remove('hidden');
+      switchTab('dashboard');
+      refreshAll();
+      if (window.location.protocol === 'file:') {
+        const n = document.getElementById('file-protocol-notice');
+        if (n) n.classList.remove('hidden');
+      }
+    }
+
+    function refreshAll() {
+      renderDashboard();
+      renderProducts();
+      renderRepairs();
+      loadSettingsForm();
+    }
+
+    function switchTab(tab) {
+      const titles = {
+        dashboard: 'Dashboard',
+        scanner: 'Barcode Scanner',
+        products: 'Inventory & Parts',
+        repairs: 'Repair Services',
+        settings: 'Shop Settings',
+      };
+      document.getElementById('page-title').textContent = titles[tab] || 'Dashboard';
+
+      ['dashboard', 'products', 'repairs', 'settings', 'scanner'].forEach((t) => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        if (t !== 'scanner') stopTabScanner();
+      });
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+          active
+            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+            : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+        }`;
+      });
+
+      document.querySelectorAll('.mob-nav-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `mob-nav-btn flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1 rounded-xl ${
+          active ? 'text-cyan-600 dark:text-cyan-400' : 'text-zinc-500 dark:text-zinc-400'
+        }`;
+      });
+
+      if (tab === 'dashboard') renderDashboard();
+    }
+
+    function renderDashboard() {
+      const products = readStore(KEYS.products, DEFAULT_PRODUCTS);
+      const repairs = readStore(KEYS.repairs, DEFAULT_REPAIRS);
+      const settings = readStore(KEYS.settings, DEFAULT_SETTINGS);
+
+      document.getElementById('stat-products').textContent = products.length;
+      document.getElementById('stat-displays').textContent = products.filter(p => p.category === 'Display & Parts').length;
+      document.getElementById('stat-repairs').textContent = repairs.length;
+      document.getElementById('stat-instock').textContent = products.filter(p => p.stock === 'In Stock').length;
+
+      document.getElementById('dash-address').textContent = `${settings.address} (${settings.plusCode || ''})`;
+      document.getElementById('dash-contact').textContent = `Phone: ${settings.phone} • WhatsApp: +${settings.whatsapp} • ${settings.hours || ''}`;
+      document.getElementById('dash-wa-link').href = `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent('Hi Sri Mobile Agalawatta, testing WhatsApp connection.')}`;
+      document.getElementById('dash-map-link').href = settings.mapsUrl;
+    }
+
+    function handleFileUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        uploadedImageData = reader.result;
+        const img = document.getElementById('prod-preview');
+        img.src = uploadedImageData;
+        img.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function previewImageUrl(url) {
+      const img = document.getElementById('prod-preview');
+      if (url && url.startsWith('http')) {
+        img.src = url;
+        img.classList.remove('hidden');
+      } else if (!uploadedImageData) {
+        img.classList.add('hidden');
+      }
+    }
+
+    function normalizeBarcode(code) {
+      return String(code || '').replace(/[\s-]/g, '').trim();
+    }
+
+    function broadcastProductsUpdate(products) {
+      writeStore(KEYS.products, products);
+      renderProducts();
+      renderDashboard();
+      window.dispatchEvent(new CustomEvent('sri-mobile:products-updated', { detail: products }));
+    }
+
+    function saveProduct(e) {
+      e.preventDefault();
+      const products = readStore(KEYS.products, DEFAULT_PRODUCTS);
+      const id = document.getElementById('prod-id').value;
+      const barcode = normalizeBarcode(document.getElementById('prod-barcode').value);
+      const imageUrl = document.getElementById('prod-image-url').value.trim();
+      const qty = Math.max(0, Number(document.getElementById('prod-qty').value) || 0);
+      const stockVal = qty === 0 ? 'Out of Stock' : document.getElementById('prod-stock').value;
+
+      if (barcode) {
+        const duplicate = products.find(p => normalizeBarcode(p.barcode) === barcode && p.id !== id);
+        if (duplicate) {
+          const ok = confirm(`Barcode ${barcode} already belongs to "${duplicate.name}". Update & add qty to that item?`);
+          if (ok) {
+            duplicate.name = document.getElementById('prod-name').value.trim();
+            duplicate.category = document.getElementById('prod-category').value;
+            duplicate.price = Number(document.getElementById('prod-price').value) || 0;
+            duplicate.qty = (Number(duplicate.qty) || 0) + qty;
+            duplicate.stock = duplicate.qty === 0 ? 'Out of Stock' : stockVal;
+            duplicate.specs = document.getElementById('prod-specs').value.trim();
+            duplicate.barcode = barcode;
+            if (uploadedImageData || imageUrl) duplicate.image = uploadedImageData || imageUrl;
+            broadcastProductsUpdate(products);
+            resetProductForm();
+            showToast('Existing item updated with barcode');
+            return;
+          }
+        }
+      }
+
+      const item = {
+        id: id || 'p_' + Date.now(),
+        barcode,
+        qty,
+        name: document.getElementById('prod-name').value.trim(),
+        category: document.getElementById('prod-category').value,
+        price: Number(document.getElementById('prod-price').value) || 0,
+        stock: stockVal,
+        specs: document.getElementById('prod-specs').value.trim(),
+        image: uploadedImageData || imageUrl || 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=600&q=80',
+      };
+
+      const idx = products.findIndex(p => p.id === id);
+      if (idx > -1) {
+        products[idx] = item;
+        showToast('Product updated');
+      } else {
+        products.unshift(item);
+        showToast('Product added');
+      }
+
+      broadcastProductsUpdate(products);
+      resetProductForm();
+    }
+
+    function editProduct(id) {
+      const products = readStore(KEYS.products, DEFAULT_PRODUCTS);
+      const item = products.find(p => p.id === id);
+      if (!item) return;
+      document.getElementById('prod-id').value = item.id;
+      document.getElementById('prod-barcode').value = item.barcode || '';
+      document.getElementById('prod-name').value = item.name;
+      document.getElementById('prod-category').value = item.category;
+      document.getElementById('prod-price').value = item.price;
+      document.getElementById('prod-stock').value = item.stock;
+      document.getElementById('prod-qty').value = item.qty ?? (item.stock === 'Out of Stock' ? 0 : 1);
+      document.getElementById('prod-specs').value = item.specs;
+      document.getElementById('prod-image-url').value = item.image && item.image.startsWith('http') ? item.image : '';
+      uploadedImageData = item.image && item.image.startsWith('data:') ? item.image : '';
+      const img = document.getElementById('prod-preview');
+      if (item.image) {
+        img.src = item.image;
+        img.classList.remove('hidden');
+      }
+      document.getElementById('product-form-title').textContent = 'Edit Product / Part';
+      document.getElementById('product-cancel-btn').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteProduct(id) {
+      if (!confirm('Delete this product?')) return;
+      const products = readStore(KEYS.products, DEFAULT_PRODUCTS).filter(p => p.id !== id);
+      writeStore(KEYS.products, products);
+      showToast('Product deleted');
+      renderProducts();
+      renderDashboard();
+    }
+
+    function resetProductForm() {
+      document.getElementById('product-form').reset();
+      document.getElementById('prod-id').value = '';
+      document.getElementById('prod-qty').value = '1';
+      uploadedImageData = '';
+      document.getElementById('prod-preview').classList.add('hidden');
+      document.getElementById('product-form-title').textContent = 'Add Product / Part';
+      document.getElementById('product-cancel-btn').classList.add('hidden');
+    }
+
+    function renderProducts() {
+      const q = (document.getElementById('prod-search').value || '').toLowerCase();
+      const products = readStore(KEYS.products, DEFAULT_PRODUCTS).filter(p =>
+        p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q)
+      );
+      const list = document.getElementById('products-list');
+      if (!products.length) {
+        list.innerHTML = `<div class="col-span-full text-center py-10 text-sm text-zinc-500">No items found.</div>`;
+        return;
+      }
+      list.innerHTML = products.map(p => `
+        <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-4 flex gap-4">
+          <img src="${p.image}" alt="${p.name}" class="w-20 h-20 rounded-xl object-cover shrink-0 bg-zinc-100 dark:bg-zinc-800" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-start justify-between gap-2">
+              <h4 class="font-semibold text-sm truncate">${p.name}</h4>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                p.stock === 'In Stock' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                : p.stock === 'Low Stock' ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+                : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
+              }">${p.stock} (${p.qty ?? (p.stock === 'Out of Stock' ? 0 : 1)})</span>
+            </div>
+            <p class="text-[11px] text-cyan-600 dark:text-cyan-400 font-medium mt-0.5">${p.category}${p.barcode ? ` • <code>${p.barcode}</code>` : ``}</p>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-1">${p.specs}</p>
+            <div class="flex items-center justify-between mt-3">
+              <span class="font-display font-bold text-sm">Rs. ${Number(p.price).toLocaleString()}</span>
+              <div class="flex gap-2">
+                <button onclick="editProduct('${p.id}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-zinc-200 dark:border-line hover:bg-zinc-100 dark:hover:bg-zinc-800">Edit</button>
+                <button onclick="deleteProduct('${p.id}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10">Delete</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function saveRepair(e) {
+      e.preventDefault();
+      const repairs = readStore(KEYS.repairs, DEFAULT_REPAIRS);
+      const id = document.getElementById('rep-id').value;
+      const item = {
+        id: id || 'r_' + Date.now(),
+        name: document.getElementById('rep-name').value.trim(),
+        price: document.getElementById('rep-price').value.trim(),
+        time: document.getElementById('rep-time').value.trim() || 'Same Day',
+        warranty: document.getElementById('rep-warranty').value.trim() || 'Warranty Included',
+        desc: document.getElementById('rep-desc').value.trim(),
+      };
+      const idx = repairs.findIndex(r => r.id === id);
+      if (idx > -1) {
+        repairs[idx] = item;
+        showToast('Repair service updated');
+      } else {
+        repairs.unshift(item);
+        showToast('Repair service added');
+      }
+      writeStore(KEYS.repairs, repairs);
+      resetRepairForm();
+      renderRepairs();
+      renderDashboard();
+    }
+
+    function editRepair(id) {
+      const item = readStore(KEYS.repairs, DEFAULT_REPAIRS).find(r => r.id === id);
+      if (!item) return;
+      document.getElementById('rep-id').value = item.id;
+      document.getElementById('rep-name').value = item.name;
+      document.getElementById('rep-price').value = item.price;
+      document.getElementById('rep-time').value = item.time;
+      document.getElementById('rep-warranty').value = item.warranty;
+      document.getElementById('rep-desc').value = item.desc;
+      document.getElementById('repair-form-title').textContent = 'Edit Repair Service';
+      document.getElementById('repair-cancel-btn').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteRepair(id) {
+      if (!confirm('Delete this repair service?')) return;
+      writeStore(KEYS.repairs, readStore(KEYS.repairs, DEFAULT_REPAIRS).filter(r => r.id !== id));
+      showToast('Repair service deleted');
+      renderRepairs();
+      renderDashboard();
+    }
+
+    function resetRepairForm() {
+      document.getElementById('repair-form').reset();
+      document.getElementById('rep-id').value = '';
+      document.getElementById('repair-form-title').textContent = 'Add Repair Service';
+      document.getElementById('repair-cancel-btn').classList.add('hidden');
+    }
+
+    function renderRepairs() {
+      const repairs = readStore(KEYS.repairs, DEFAULT_REPAIRS);
+      document.getElementById('repairs-list').innerHTML = repairs.map(r => `
+        <div class="bg-white dark:bg-surface border border-zinc-200 dark:border-line rounded-2xl p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <h4 class="font-display font-bold text-base">${r.name}</h4>
+              <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 shrink-0">${r.price}</span>
+            </div>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5">${r.desc || ''}</p>
+            <div class="flex flex-wrap gap-2 mt-3 text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+              <span class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800">${r.time}</span>
+              <span class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800">${r.warranty}</span>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-line">
+            <button onclick="editRepair('${r.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-200 dark:border-line hover:bg-zinc-100 dark:hover:bg-zinc-800">Edit</button>
+            <button onclick="deleteRepair('${r.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function loadSettingsForm() {
+      const s = readStore(KEYS.settings, DEFAULT_SETTINGS);
+      document.getElementById('set-shopName').value = s.shopName || '';
+      document.getElementById('set-plusCode').value = s.plusCode || '';
+      document.getElementById('set-whatsapp').value = s.whatsapp || '';
+      document.getElementById('set-phone').value = s.phone || '';
+      document.getElementById('set-address').value = s.address || '';
+      document.getElementById('set-mapsUrl').value = s.mapsUrl || '';
+      document.getElementById('set-hours').value = s.hours || '';
+      document.getElementById('test-wa-btn').href = `https://wa.me/${s.whatsapp}?text=${encodeURIComponent('Hi Sri Mobile Agalawatta!')}`;
+    }
+
+    function saveSettings(e) {
+      e.preventDefault();
+      const s = {
+        shopName: document.getElementById('set-shopName').value.trim(),
+        plusCode: document.getElementById('set-plusCode').value.trim(),
+        whatsapp: document.getElementById('set-whatsapp').value.replace(/\D/g, ''),
+        phone: document.getElementById('set-phone').value.trim(),
+        address: document.getElementById('set-address').value.trim(),
+        mapsUrl: document.getElementById('set-mapsUrl').value.trim(),
+        hours: document.getElementById('set-hours').value.trim(),
+      };
+      writeStore(KEYS.settings, s);
+      loadSettingsForm();
+      renderDashboard();
+      showToast('Shop settings saved');
+    }
+
+    function exportData() {
+      const payload = {
+        products: readStore(KEYS.products, DEFAULT_PRODUCTS),
+        repairs: readStore(KEYS.repairs, DEFAULT_REPAIRS),
+        settings: readStore(KEYS.settings, DEFAULT_SETTINGS),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'sri-mobile-backup.json';
+      a.click();
+      showToast('Backup exported');
+    }
+
+    function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (data.products) writeStore(KEYS.products, data.products);
+          if (data.repairs) writeStore(KEYS.repairs, data.repairs);
+          if (data.settings) writeStore(KEYS.settings, data.settings);
+          refreshAll();
+          showToast('Backup restored');
+        } catch {
+          showToast('Invalid JSON file', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetAllDefaults() {
+      if (!confirm('Reset products, repairs, and settings to Agalawatta defaults?')) return;
+      writeStore(KEYS.products, DEFAULT_PRODUCTS);
+      writeStore(KEYS.repairs, DEFAULT_REPAIRS);
+      writeStore(KEYS.settings, DEFAULT_SETTINGS);
+      refreshAll();
+      showToast('Reset to defaults');
+    }
+
+    let tabScannerInstance = null;
+    let modalScannerInstance = null;
+    let torchEnabled = false;
+    let lastScanCode = '';
+    let lastScanAt = 0;
+    let candidateCode = '';
+    let candidateHits = 0;
+
+    function playScanBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 1046;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 110);
+      } catch (e) {}
+    }
+
+    function getScannerConfig(boxW, boxH) {
+      const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined') ? [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.CODE_93,
+        Html5QrcodeSupportedFormats.ITF,
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.DATA_MATRIX
+      ] : undefined;
+
+      return {
+        fps: 15,
+        qrbox: (viewfinderWidth, viewfinderHeight) => {
+          const w = Math.min(boxW, Math.max(220, Math.floor(viewfinderWidth * 0.85)));
+          const h = Math.min(boxH, Math.max(110, Math.floor(viewfinderHeight * 0.48)));
+          return { width: w, height: h };
+        },
+        aspectRatio: 1.777778,
+        disableFlip: false,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        ...(formats ? { formatsToSupport: formats } : {})
+      };
+    }
+
+    function isValidBarcodeFormat(code) {
+      if (!code || code.length < 3) return false;
+      if (/^\d{13}$/.test(code)) {
+        const digits = code.split('').map(Number);
+        const sum = digits.slice(0, 12).reduce((acc, d, i) => acc + d * (i % 2 === 0 ? 1 : 3), 0);
+        const check = (10 - (sum % 10)) % 10;
+        return check === digits[12];
+      }
+      if (/^\d{12}$/.test(code)) {
+        const digits = code.split('').map(Number);
+        const sum = digits.slice(0, 11).reduce((acc, d, i) => acc + d * (i % 2 === 0 ? 3 : 1), 0);
+        const check = (10 - (sum % 10)) % 10;
+        return check === digits[11];
+      }
+      return true;
+    }
+
+    function acceptConfirmedScan(code) {
+      const now = Date.now();
+      if (code === lastScanCode && now - lastScanAt < 1800) return false;
+      if (code === candidateCode) {
+        candidateHits += 1;
+      } else {
+        candidateCode = code;
+        candidateHits = 1;
+      }
+      const neededHits = /^\d{8,14}$/.test(code) ? 2 : 1;
+      if (candidateHits < neededHits) return false;
+      lastScanCode = code;
+      lastScanAt = now;
+      candidateCode = '';
+      candidateHits = 0;
+      return true;
+    }
+
+    async function applyCameraEnhancements(instance) {
+      try {
+        const caps = instance.getRunningTrackCameraCapabilities?.();
+        const adv = {};
+        if (caps?.focusMode?.isSupported?.('continuous')) adv.focusMode = 'continuous';
+        if (caps?.exposureMode?.isSupported?.('continuous')) adv.exposureMode = 'continuous';
+        if (Object.keys(adv).length) {
+          await instance.applyVideoConstraints({ advanced: [adv] });
+        }
+      } catch (e) {}
+    }
+
+    async function toggleTorch() {
+      if (!tabScannerInstance) return showToast('Start camera first', 'error');
+      try {
+        torchEnabled = !torchEnabled;
+        await tabScannerInstance.applyVideoConstraints({ advanced: [{ torch: torchEnabled }] });
+        showToast(torchEnabled ? 'Flashlight ON' : 'Flashlight OFF');
+      } catch (e) {
+        torchEnabled = false;
+        showToast('Flashlight not supported on this device', 'error');
+      }
+    }
+
+    async function startTabScanner() {
+      if (tabScannerInstance || typeof Html5Qrcode === 'undefined') return;
+      tabScannerInstance = new Html5Qrcode('tab-qr-reader', { verbose: false });
+      try {
+        const cameraConfig = {
+          facingMode: 'environment',
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        };
+        await tabScannerInstance.start(
+          cameraConfig,
+          getScannerConfig(340, 150),
+          (decodedText) => {
+            const clean = String(decodedText || '').trim();
+            if (!isValidBarcodeFormat(clean)) return;
+            if (!acceptConfirmedScan(clean)) return;
+            playScanBeep();
+            document.getElementById('scanner-manual-code').value = clean;
+            handleScannedCode(clean);
+          },
+          () => {}
+        );
+        await applyCameraEnhancements(tabScannerInstance);
+        showToast('High-accuracy scanner started');
+      } catch (err) {
+        const isLocalFile = window.location.protocol === 'file:';
+        showToast(
+          isLocalFile
+            ? 'Local file:// blocks camera. Use USB/manual barcode or open on HTTPS.'
+            : 'Camera unavailable (check HTTPS & permission)',
+          'error'
+        );
+        tabScannerInstance = null;
+      }
+    }
+
+    async function stopTabScanner() {
+      if (!tabScannerInstance) return;
+      torchEnabled = false;
+      try {
+        await tabScannerInstance.stop();
+        tabScannerInstance.clear();
+      } catch (e) {}
+      tabScannerInstance = null;
+    }
+
+    async function openFormScanner() {
+      const modal = document.getElementById('form-scan-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (typeof Html5Qrcode === 'undefined') return;
+      modalScannerInstance = new Html5Qrcode('modal-qr-reader', { verbose: false });
+      try {
+        await modalScannerInstance.start(
+          { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+          getScannerConfig(320, 140),
+          (decodedText) => {
+            const clean = String(decodedText || '').trim();
+            if (!isValidBarcodeFormat(clean)) return;
+            if (!acceptConfirmedScan(clean)) return;
+            playScanBeep();
+            document.getElementById('prod-barcode').value = clean;
+            showToast('Barcode scanned: ' + clean);
+            closeFormScanner();
+          },
+          () => {}
+        );
+        await applyCameraEnhancements(modalScannerInstance);
+      } catch (err) {
+        showToast('Camera unavailable (check HTTPS)', 'error');
+      }
+    }
+
+    async function closeFormScanner() {
+      const modal = document.getElementById('form-scan-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (modalScannerInstance) {
+        try {
+          await modalScannerInstance.stop();
+          modalScannerInstance.clear();
+        } catch (e) {}
+        modalScannerInstance = null;
+      }
+    }
+
+    function adjustStockQty(id, delta) {
+      const products = readStore(KEYS.products, DEFAULT_PRODUCTS);
+      const item = products.find(p => p.id === id);
+      if (!item) return;
+      const current = Number(item.qty ?? (item.stock === 'Out of Stock' ? 0 : 1));
+      const next = Math.max(0, current + delta);
+      item.qty = next;
+      item.stock = next === 0 ? 'Out of Stock' : 'In Stock';
+      broadcastProductsUpdate(products);
+      if (item.barcode) handleScannedCode(item.barcode);
+      showToast(`${item.name}: qty ${next}`);
+    }
+
+    function handleScannedCode(rawCode) {
+      const code = normalizeBarcode(rawCode);
+      if (!code) return;
+      const products = readStore(KEYS.products, DEFAULT_PRODUCTS);
+      const match = products.find(p => normalizeBarcode(p.barcode) === code);
+      const card = document.getElementById('scanner-result-card');
+
+      if (match) {
+        const qty = Number(match.qty ?? (match.stock === 'Out of Stock' ? 0 : 1));
+        card.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">MATCHED • <code>${code}</code></div>
+              <div class="font-display font-bold text-base text-zinc-900 dark:text-white mt-0.5">${match.name}</div>
+              <div class="text-xs text-zinc-500 dark:text-zinc-400">Rs. ${Number(match.price).toLocaleString()} • ${match.stock} • Qty: <strong>${qty}</strong></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="adjustStockQty('${match.id}', 1)" class="px-3 py-1.5 rounded-xl bg-cyan-600 text-white text-xs font-semibold">+1 Qty</button>
+              <button type="button" onclick="adjustStockQty('${match.id}', -1)" class="px-3 py-1.5 rounded-xl bg-amber-500 text-zinc-950 text-xs font-semibold">-1 Qty</button>
+              <button type="button" onclick="quickStockStatus('${match.id}', 'In Stock')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">In Stock</button>
+              <button type="button" onclick="quickStockStatus('${match.id}', 'Out of Stock')" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold">Sold Out</button>
+              <button type="button" onclick="switchTab('products'); editProduct('${match.id}');" class="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-line text-xs font-semibold">Edit</button>
+            </div>
+          </div>
+        `;
+        showToast('Found: ' + match.name);
+      } else {
+        card.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-semibold text-amber-600 dark:text-amber-400">NEW BARCODE • <code>${code}</code></div>
+              <div class="text-xs text-zinc-600 dark:text-zinc-300 mt-0.5">Not in inventory yet. Add it with this barcode pre-filled.</div>
+            </div>
+            <button type="button" onclick="prefillNewProductWithBarcode('${code}')" class="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold">
+              + Add Product
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    function quickStockStatus(id, status) {
+      const products = readStore(KEYS.products, DEFAULT_PRODUCTS);
+      const item = products.find(p => p.id === id);
+      if (!item) return;
+      item.stock = status;
+      writeStore(KEYS.products, products);
+      renderProducts();
+      renderDashboard();
+      if (item.barcode) handleScannedCode(item.barcode);
+      showToast(`Updated ${item.name} → ${status}`);
+    }
+
+    function prefillNewProductWithBarcode(code) {
+      resetProductForm();
+      switchTab('products');
+      document.getElementById('prod-barcode').value = code;
+      document.getElementById('prod-name').focus();
+    }
+
+    if (sessionStorage.getItem('sri_mobile_admin_auth') === '1') {
+      bootApp();
+    }
+  </script>
+</body>
+</html>
